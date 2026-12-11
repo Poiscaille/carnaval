@@ -1,7 +1,6 @@
 const {expect} = require('chai');
 
-const Mapping = require('../lib/Mapping');
-const Domain = require('../lib/Domain');
+const {Mapping, Domain} = require('../');
 
 class Owner extends Domain {
     get props() {
@@ -207,5 +206,18 @@ describe('Mapping (synchronous)', () => {
         expect(holder.list).to.deep.equal([]);
         expect(holder.owner).to.be.instanceOf(Owner);
         expect(() => mapping.decodeSync({owner: {since: '2017-01-01'}})).to.throw(TypeError);
+    });
+
+    it('takes set: true and get: true as visible, without custom transform', () => {
+        const mapping = Mapping.map(Box)
+        .defaults({permissions: '--'})
+        .with({label: {set: true, get: true}, size: {set: true, get: false}, tags: {get: true}});
+        const box = mapping.decodeSync(json());
+
+        expect(box.label).to.equal('box');
+        expect(box.size).to.equal(40);
+        expect(box.tags).to.deep.equal(['a']);
+        expect(box.owner).to.equal(undefined);
+        expect(mapping.encodeSync(new Box(json()))).to.deep.equal({label: 'box', tags: ['a']});
     });
 });
