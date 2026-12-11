@@ -38,6 +38,7 @@ $ npm install carnaval
 * Configurable through middlewares & providers
 * Options to mask / merge instances for update scenarios
 * Provide a domain class to inherit from
+* Fast: each schema is compiled once, each object is built once, decoding and encoding run synchronously
 
 ## Usage
 
@@ -45,9 +46,11 @@ $ npm install carnaval
 
 To properly encode / decode / mask a class, this class should list its attributes through a `props` literal. One key per attribute (_ex. `name`_), one value for this attribute type (_ex. `String`_). Types should be `function` / `constructor`, their names are relevant for deep encoding / decoding.
 
+`props` is read once per class, then reused: it must describe the class, not an instance. A subclass may still build its own from `super.props`. A `Date` prop is recognized by its prototype, not by its identity: a `Date` replaced in tests (mockdate, fake timers) works whenever `props` was first read, before, during or after the mock.
+
 ### Mapping
 
-A mapping defines the way a json literal will be mapped to a class object (_with `decode`_) or mapped from it (_with `encode`_). In both cases, this returns a `Promise`. By default, every class' `props` will be duplicated (_deep copy_).
+A mapping defines the way a json literal will be mapped to a class object (_with `decode`_) or mapped from it (_with `encode`_). In both cases, this returns a `Promise`. By default, every class' `props` will be duplicated (_deep copy_): a decoded object shares nothing with its json, except the values of `Object` props.
 
 ```javascript
 const mapping = Mapping.map(Friend);
@@ -56,11 +59,20 @@ mapping.decode({name: 'Joe', age: 27}).then(friend => { /* new Friend({name: 'Jo
 mapping.encode(new Friend({name: 'Joe', age: 27})).then(json => { /* {name: 'Joe', age: 27} */ });
 ```
 
+`decodeSync` and `encodeSync` do the same without a `Promise`. They throw if a middleware returns a `Promise` (_see middlewares_).
+
+```javascript
+const friend = mapping.decodeSync({name: 'Joe', age: 27}); /* new Friend({name: 'Joe', age: 27}) */
+const json = mapping.encodeSync(friend); /* {name: 'Joe', age: 27} */
+```
+
+Lists are handled the same way: `decode` / `encode` of an array give an array. Encoded keys follow the order of `props`.
+
 A mapping can hide some `props` of its target class on encode, decode, or both.
 
 ```javascript
 const mapping = Mapping.map(Friend).with({
-    size: {set: false}
+    age: {set: false}
 });
 
 mapping.decode({name: 'Joe', age: 27}).then(friend => { /* new Friend({name: 'Joe'}) */ });
@@ -68,13 +80,13 @@ mapping.decode({name: 'Joe', age: 27}).then(friend => { /* new Friend({name: 'Jo
 
 ```javascript
 const mapping = Mapping.map(Friend).with({
-    size: {get: false}
+    age: {get: false}
 });
 
 mapping.encode(new Friend({name: 'Joe', age: 27})).then(json => { /* {name: 'Joe'} */ });
 ```
 
-A mapping can transform some `props`; `set` is called when decoding to a class object, `get` is called when encoding from it. Both take the prop value as first parameter, and the full decoded / encoded object as second parameter.
+A mapping can transform some `props`; `set` is called when decoding to a class object, `get` is called when encoding from it. Both take the prop value as first parameter, the original json / object given to `decode` / `encode` as second parameter (_the whole list when given a list_), and the providers as third parameter (_see providers_). They are called even when the value is missing.
 
 ```javascript
 const mapping = Mapping.map(Friend).with({
@@ -85,8 +97,10 @@ const mapping = Mapping.map(Friend).with({
 });
 
 mapping.decode({name: ' Joe '}).then(friend => { /* new Friend({name: 'Joe'}) */ });
-mapping.encode(new Friend({name: 'Joe'})).then(friend => { /* {name: 'JOE'} */ });
+mapping.encode(new Friend({name: 'Joe'})).then(json => { /* {name: 'JOE'} */ });
 ```
+
+`set` and `get` must be synchronous: if one returns a `Promise`, `decode` / `encode` reject with a `TypeError` naming the prop. Asynchronous work, such as a query or a remote check, belongs in a middleware, which runs once per object instead of once per prop.
 
 **Renaming properties**
 
@@ -97,8 +111,8 @@ const mapping = Mapping.map(Friend).with({
     name: {alias: 'firstName'}
 });
 
-mapping.decode({firstName: 'Joe', age: 27}).then(friend => { /* new Friend({name: 'Joe'}) */ });
-mapping.encode(new Friend({name: 'Joe', age: 27})).then(json => { /* {firstName: 'Joe'} */ });
+mapping.decode({firstName: 'Joe', age: 27}).then(friend => { /* new Friend({name: 'Joe', age: 27}) */ });
+mapping.encode(new Friend({name: 'Joe', age: 27})).then(json => { /* {firstName: 'Joe', age: 27} */ });
 ```
 
 **Deep properties and arrays**
@@ -123,18 +137,18 @@ const mapping = Mapping.map(Group);
 
 mapping.decode({
     rights: {public: true},
-    owner: {name: 'Joe', age: 27}}
+    owner: {name: 'Joe', age: 27},
     tags: ['music', 'culture']
-)).then(group => {
+}).then(group => {
     // new Group({
     //     rights: {public: true},
     //     owner: new Friend({name: 'Joe', age: 27}),
     //     tags: ['music', 'culture']
-    // }
+    // })
 });
 ```
 
-Sub properties can also be transformed.
+Sub properties can also be transformed. A transform in brackets applies to each item of an array; without brackets, it applies to the whole array.
 
 ```javascript
 const mapping = Mapping.map(Group).with({
@@ -143,14 +157,31 @@ const mapping = Mapping.map(Group).with({
             set: value => value && value.toUpperCase()
         }
     },
-    tags: {
+    tags: [{
         get: value => value && value.toUpperCase()
-    }
+    }]
 });
 
-mapping.decode({owner: {name: 'Joe'}, tags: ['music']).then(owner => { /* new Group({owner: new Friend({name: 'JOE'}), tags: ['music']})) */ });
-mapping.encode(new Group({owner: new Friend({name: 'Joe'}, tags: ['music'])).then(json => { /* {owner: {name: 'Joe'}, tags: ['MUSIC']} */ });
+mapping.decode({owner: {name: 'Joe'}, tags: ['music']}).then(group => { /* new Group({owner: new Friend({name: 'JOE'}), tags: ['music']}) */ });
+mapping.encode(new Group({owner: new Friend({name: 'Joe'}), tags: ['music']})).then(json => { /* {owner: {name: 'Joe'}, tags: ['MUSIC']} */ });
 ```
+
+**Nested mappings**
+
+A mapping can be given for a prop: its schema and middlewares then apply to that prop. Like `set`, it runs even when the value is missing, and then gives an instance whose props are not set.
+
+```javascript
+const ownerMapping = Mapping.map(Friend).with({
+    name: {alias: 'fullName'}
+});
+const mapping = Mapping.map(Group).with({
+    owner: ownerMapping
+});
+
+mapping.decode({owner: {fullName: 'Joe'}}).then(group => { /* new Group({owner: new Friend({name: 'Joe'})}) */ });
+```
+
+A nested mapping runs within the synchronous pass of its parent: its middlewares must not return a `Promise`.
 
 **Middlewares**
 
@@ -171,9 +202,13 @@ const mapping = Mapping.map(Friend)
 .afterEncode(json => formattedName(json));
 ```
 
-Middlewares are available **before** and **after** transforms. Before, they work on copies. After, they work on the proper result. 
+Middlewares are available **before** and **after** transforms. Before, they receive the json / object given to `decode` / `encode` itself, not a copy: to change it, return a modified copy. After, they work on the proper result. Each one gets the value, the original json / object, and the providers. Calling `afterDecode` (_or any other_) again replaces its middlewares.
 
-They may return nothing, a value or a `Promise`. If they return a value of the `Promise` of a value, this value will be passed to the next middleware and as a transform's result if this was the last middleware. If they don't return any value, the previous value will be passed to the next middleware and as a transform's result if this was the last middleware.
+They may return nothing, a value or a `Promise`. If they return a value of the `Promise` of a value, this value will be passed to the next middleware and as a transform's result if this was the last middleware. If they don't return any value (_or a falsy one_), the previous value will be passed to the next middleware and as a transform's result if this was the last middleware. If one throws, `decode` / `encode` reject.
+
+On a list, each middleware runs on every item, with the matching item of the original list as second parameter.
+
+With `decodeSync` / `encodeSync`, and within a nested mapping, middlewares must be synchronous: a returned `Promise` throws a `TypeError`.
 
 **Providers**
 
@@ -191,7 +226,7 @@ const mapping = Mapping.map(Friend)
 
 **Defaults**
 
-Defaults permissions can be configured to avoid repetition. All `props` are readen and writen if not stated otherwise. Valid flags are `'rw'`, `'r-'`,`'-w'` and `'--'`.
+Defaults permissions can be configured to avoid repetition. All `props` are read and written if not stated otherwise. Valid flags are `'rw'`, `'r-'`,`'-w'` and `'--'`.
 
 ```javascript
 const mapping = Mapping.map(Friend)
@@ -199,7 +234,7 @@ const mapping = Mapping.map(Friend)
     permissions: 'r-'
 });
 
-mapping.decode({name: 'Joe', age: 27}).then(friend => { /* new Friend({name: 'Joe'}) */ });
+mapping.decode({name: 'Joe', age: 27}).then(friend => { /* new Friend() */ });
 ```
 
 **Casting to primitive**
@@ -214,19 +249,27 @@ mapping.decode({age: '27'}).then(friend => { /* new Friend({age: 27}) */ });
 mappingNotCasted.decode({age: '27'}).then(friend => { /* new Friend({age: '27'}) */ });
 ```
 
+Parsing uses `String(value)`, `Number(value)` and `Boolean(value)`: the string `'false'` gives `true`, and a value that is not a number is kept as it is. A Date prop expects a `Date`, which is copied: to read a string, use a `set`. Missing arrays are decoded and encoded as `[]`.
+
 ### Mask
 
 Used after mapping json to class, masks ease update scenarios. A mask defines the way an instance can be overriden by another one (of the same type) according to a 'readonly' schema (thus erasing on the new instance the attributes from the original that should not be changed).
 
 ```javascript
-const mask = Mask.cover(Friend).with({age: true})
-const touched = mask.settle(new Friend({name: 'Joe', age: 27}), new Friend({name: 'Jack', age: 33})); /* settle(dest, source) */
+const mask = Mask.cover(Friend).with({age: true});
+const friend = new Friend({name: 'Joe', age: 27});
+const touched = mask.settle(friend, new Friend({name: 'Jack', age: 33})); /* settle(destination, source) */
 
 friend; /* {name: 'Joe', age: 33} */
 touched; /* {name: true} */
+```
 
-const mask = Mask.cover(Friend).except({age: true})
-const touched = mask.settle(new Friend({name: 'Joe', age: 27}), new Friend({name: 'Jack', age: 33})); /* settle(dest, source) */
+With `except`, every prop is copied from the source except those set to `false`.
+
+```javascript
+const mask = Mask.cover(Friend).except({age: false});
+const friend = new Friend({name: 'Joe', age: 27});
+const touched = mask.settle(friend, new Friend({name: 'Jack', age: 33})); /* settle(destination, source) */
 
 friend; /* {name: 'Jack', age: 27} */
 touched; /* {age: true} */
@@ -250,6 +293,8 @@ class Friend extends Domain {
     }
 }
 ```
+
+The copy is deep: nested instances, literals and arrays are rebuilt, so `new Friend({...friend})` shares nothing with `friend`, except `Date` and `Object` values, kept as they are. Each nested instance is built once, and its constructor receives a literal of its `props`.
 
 Note that if you declare class properties, you need to override default constructor:
 ```javascript
@@ -295,3 +340,10 @@ class Friend extends Domain {
 const mapping = Mapping.map(Friend).afterDecode(object => validate(object));
 mapping.decode({}) // depending on validate, this will throw an error
 ```
+
+## Upgrading from 0.2.21
+
+* `set` and `get` must be synchronous. Move asynchronous work to a middleware.
+* Middlewares of a mapping nested in a schema must be synchronous.
+* Encoded keys follow the order of `props`.
+* An error thrown by a middleware rejects the `Promise` returned by `decode` / `encode`, instead of being thrown.
