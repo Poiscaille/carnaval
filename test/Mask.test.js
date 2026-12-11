@@ -1,7 +1,6 @@
 const {expect} = require('chai');
 
-const Mask = require('../lib/Mask');
-const Domain = require('../lib/Domain');
+const {Mask, Domain} = require('../');
 
 class Thing extends Domain {
     get props() {

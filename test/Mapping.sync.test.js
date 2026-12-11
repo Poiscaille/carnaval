@@ -1,7 +1,6 @@
 const {expect} = require('chai');
 
-const Mapping = require('../lib/Mapping');
-const Domain = require('../lib/Domain');
+const {Mapping, Domain} = require('../');
 
 class Owner extends Domain {
     get props() {
