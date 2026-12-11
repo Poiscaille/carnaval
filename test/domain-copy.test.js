@@ -1,0 +1,175 @@
+const {expect} = require('chai');
+
+const Domain = require('../lib/Domain');
+const Mapping = require('../lib/Mapping');
+
+const built = {};
+const count = name => {
+    built[name] = (built[name] || 0) + 1;
+};
+
+class Leaf extends Domain {
+    constructor(data) {
+        super(data);
+        count('Leaf');
+    }
+    get props() {
+        return {value: Number, at: Date, tags: [String]};
+    }
+}
+class Branch extends Domain {
+    constructor(data) {
+        super(data);
+        count('Branch');
+    }
+    get props() {
+        return {leaf: Leaf, leaves: [Leaf], meta: {label: String, leaf: Leaf}};
+    }
+}
+class Trunk extends Domain {
+    constructor(data) {
+        super(data);
+        count('Trunk');
+    }
+    get props() {
+        return {branch: Branch};
+    }
+}
+class Root extends Domain {
+    constructor(data) {
+        super(data);
+        count('Root');
+    }
+    get props() {
+        return {trunk: Trunk};
+    }
+}
+
+const seen = [];
+class Arrival extends Domain {
+    get props() {
+        return {qty: Number};
+    }
+}
+class Slice extends Domain {
+    constructor(data = {}) {
+        super(data);
+        Domain.assign(this, data);
+        seen.push({isInstance: data instanceof Domain, extra: data.extra, keys: Object.keys(data)});
+        this.copy = new Arrival(data);
+    }
+    get props() {
+        return {qty: Number, tags: [String], arrival: Arrival};
+    }
+}
+class Holder extends Domain {
+    get props() {
+        return {slice: Slice, slices: [Slice]};
+    }
+}
+
+const tree = () => ({trunk: {branch: {leaf: {value: 1, tags: ['a']}, leaves: [{value: 2}, {value: 3}], meta: {label: 'm', leaf: {value: 4}}}}});
+
+describe('domain copy', () => {
+    beforeEach(() => {
+        Object.keys(built).forEach(key => delete built[key]);
+        seen.length = 0;
+    });
+
+    it('builds each nested instance once on new', () => {
+        const root = new Root(tree());
+        Object.keys(built).forEach(key => delete built[key]);
+
+        const copy = new Root(root);
+
+        expect(copy.trunk.branch.leaves[1].value).to.equal(3);
+        expect(built).to.deep.equal({Root: 1, Trunk: 1, Branch: 1, Leaf: 4});
+    });
+
+    it('copies deeply on new', () => {
+        const root = new Root(tree());
+        const copy = new Root({...root});
+
+        copy.trunk.branch.leaf.tags.push('z');
+        copy.trunk.branch.leaves[0].value = 0;
+        copy.trunk.branch.meta.leaf.value = 0;
+
+        expect(copy.trunk).to.not.equal(root.trunk);
+        expect(root.trunk.branch.leaf.tags).to.deep.equal(['a']);
+        expect(root.trunk.branch.leaves[0].value).to.equal(2);
+        expect(root.trunk.branch.meta.leaf.value).to.equal(4);
+    });
+
+    it('copies deeply on decode', () => {
+        const json = tree();
+        return Mapping.map(Root).decode(json).then(root => {
+            root.trunk.branch.leaf.tags.push('z');
+            root.trunk.branch.meta.label = 'changed';
+
+            expect(json.trunk.branch.leaf.tags).to.deep.equal(['a']);
+            expect(json.trunk.branch.meta.label).to.equal('m');
+        });
+    });
+
+    it('keeps Date by reference, as it always did', () => {
+        const at = new Date(0);
+        const leaf = new Leaf({at});
+
+        expect(new Leaf(leaf).at).to.equal(at);
+    });
+
+    it('gives nested constructors a literal of their props, not the instance', () => {
+        const slice = new Slice({qty: 1, tags: ['a'], arrival: {qty: 2}});
+        slice.extra = 42;
+        seen.length = 0;
+
+        new Holder({slice, slices: [slice]}); // eslint-disable-line no-new
+
+        expect(seen.length).to.equal(2);
+        seen.forEach(entry => {
+            expect(entry.isInstance).to.equal(false);
+            expect(entry.extra).to.equal(undefined);
+            expect(entry.keys).to.deep.equal(['qty', 'tags', 'arrival']);
+        });
+    });
+
+    it('copies into another instance built from the same data inside a constructor', () => {
+        const holder = new Holder({slice: {qty: 1, tags: ['a'], arrival: {qty: 2}}});
+
+        expect(holder.slice.copy).to.be.instanceOf(Arrival);
+        expect(holder.slice.copy.qty).to.equal(1);
+        expect(holder.slice.tags).to.deep.equal(['a']);
+    });
+
+    it('lets a subclass change what super.props returns', () => {
+        class Base extends Domain {
+            get props() {
+                return {child: {name: String}};
+            }
+        }
+        class Derived extends Base {
+            get props() {
+                const props = super.props;
+                props.child.size = Number;
+                return props;
+            }
+        }
+
+        expect(new Base({child: {name: 'a', size: 1}}).child).to.deep.equal({name: 'a'});
+        expect(new Derived({child: {name: 'a', size: 1}}).child).to.deep.equal({name: 'a', size: 1});
+        expect(new Base({child: {name: 'a', size: 1}}).child).to.deep.equal({name: 'a'});
+    });
+
+    it('handles recursive types', () => {
+        class Node extends Domain {
+            get props() {
+                return {name: String, children: [Node]};
+            }
+        }
+        const node = new Node({name: 'a', children: [{name: 'b', children: [{name: 'c'}]}]});
+
+        expect(node.children[0]).to.be.instanceOf(Node);
+        expect(node.children[0].children[0].name).to.equal('c');
+        expect(node.children[0].children[0].children).to.equal(undefined);
+    });
+});
