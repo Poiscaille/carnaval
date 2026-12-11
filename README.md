@@ -39,6 +39,7 @@ $ npm install carnaval
 * Options to mask / merge instances for update scenarios
 * Provide a domain class to inherit from
 * Fast: each schema is compiled once, each object is built once, decoding and encoding run synchronously
+* Typed: TypeScript types included, fields typed from `props`; plain JavaScript works as before
 
 ## Usage
 
@@ -296,6 +297,13 @@ class Friend extends Domain {
 
 The copy is deep: nested instances, literals and arrays are rebuilt, so `new Friend({...friend})` shares nothing with `friend`, except `Date` and `Object` values, kept as they are. Each nested instance is built once, and its constructor receives a literal of its `props`.
 
+`Domain.of(props)` builds such a class from its props, and `Domain.of(props, Base)` extends `Base` with more props. These props are frozen: a subclass adds its own with `{...super.props, more: String}` (_see TypeScript_).
+
+```javascript
+class Line extends Domain.of({quantity: Number, product: Product}) {}
+class PickableLine extends Domain.of({pickingId: String}, Line) {}
+```
+
 Note that if you declare class properties, you need to override default constructor:
 ```javascript
 const Domain = carnaval.Domain;
@@ -341,9 +349,58 @@ const mapping = Mapping.map(Friend).afterDecode(object => validate(object));
 mapping.decode({}) // depending on validate, this will throw an error
 ```
 
+### TypeScript
+
+Types are included: there is nothing to install, and plain JavaScript works as before (editors use the types for completion).
+
+With `Domain.of`, fields are declared once, and typed from the props:
+
+```typescript
+class Product extends Domain.of({name: String, price: Number, tags: [String]}) {
+    get label() {
+        return `${this.name} (${this.price})`;
+    }
+}
+class Line extends Domain.of({quantity: Number, product: Product, origin: {boat: String}}) {}
+
+const line = new Line({quantity: 2, product: {name: 'Bar', price: 12}});
+line.product?.label; // string | undefined
+line.origin?.boat; // string | undefined
+new Line({quantity: '2'}); // type error
+```
+
+Every field may be missing (_`undefined`_), as when decoding. A class whose props reference itself, or a class in a circular import, keeps the classic style: `Domain.of` reads its props when the class is defined.
+
+With the classic style, declare the fields with `declare`: they then need no constructor (_see the note on class properties_).
+
+```typescript
+class Friend extends Domain {
+    declare name?: string;
+    declare age?: number;
+
+    get props() {
+        return {name: String, age: Number};
+    }
+}
+```
+
+In both styles, mappings and masks are typed from the props: an unknown key in a schema, or a `set` that does not give the type of its prop, is a type error. `decode` gives a `Promise<Friend>`, or a `Promise<Friend[]>` for a list.
+
+```typescript
+const mapping = Mapping.map(Friend).with({
+    name: {alias: 'firstName'},
+    age: {set: value => Number(value)}
+});
+const friend: Friend = mapping.decodeSync({firstName: 'Joe', age: '27'});
+```
+
+`Schema`, `Transform`, `Infer`, `Fields`, `Input`, `PropsOf`, `Clazz` and the other types are exported.
+
 ## Upgrading from 0.2.21
 
 * `set` and `get` must be synchronous. Move asynchronous work to a middleware.
 * Middlewares of a mapping nested in a schema must be synchronous.
 * Encoded keys follow the order of `props`.
 * An error thrown by a middleware rejects the `Promise` returned by `decode` / `encode`, instead of being thrown.
+* The package is built to `dist/`: a `require('carnaval/lib/...')` no longer works.
+* A project that declares its own `declare module "carnaval"` keeps using it, before the included types: remove it to use them.
