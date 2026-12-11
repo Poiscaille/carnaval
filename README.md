@@ -46,7 +46,7 @@ $ npm install carnaval
 
 To properly encode / decode / mask a class, this class should list its attributes through a `props` literal. One key per attribute (_ex. `name`_), one value for this attribute type (_ex. `String`_). Types should be `function` / `constructor`, their names are relevant for deep encoding / decoding.
 
-`props` is read once per class, then reused: it must describe the class, not an instance. A subclass may still build its own from `super.props`.
+`props` is read once per class, then reused: it must describe the class, not an instance. A subclass may still build its own from `super.props`. A `Date` prop is recognized by its prototype, not by its identity: a `Date` replaced in tests (mockdate, fake timers) works whenever `props` was first read, before, during or after the mock.
 
 ### Mapping
 
