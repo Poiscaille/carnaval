@@ -394,6 +394,8 @@ const mapping = Mapping.map(Friend).with({
 const friend: Friend = mapping.decodeSync({firstName: 'Joe', age: '27'});
 ```
 
+The json is `any` unless its type is given: `Mapping.map<Friend, FriendJson>(Friend)` types what `encode` gives and what middlewares get. A mask reports with the shape of the props: `Mask.cover(Line).settle(line, source).product?.price` is `true` when the price changed.
+
 `Schema`, `Transform`, `Infer`, `Fields`, `Input`, `PropsOf`, `Clazz` and the other types are exported.
 
 ## Upgrading from 0.2.21
@@ -401,6 +403,7 @@ const friend: Friend = mapping.decodeSync({firstName: 'Joe', age: '27'});
 * `set` and `get` must be synchronous. Move asynchronous work to a middleware.
 * Middlewares of a mapping nested in a schema must be synchronous.
 * Encoded keys follow the order of `props`.
+* `set: true` and `get: true` keep a prop visible, as `{}` does (they threw before).
 * An error thrown by a middleware rejects the `Promise` returned by `decode` / `encode`, instead of being thrown.
 * `decode` / `encode` run synchronously until a middleware returns a `Promise`: changing the json / object after the call no longer changes the result.
 * `props` is read once per class: a `props` getter must not depend on the instance.

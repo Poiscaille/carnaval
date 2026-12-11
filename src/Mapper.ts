@@ -1,21 +1,21 @@
 import {TransformCodec} from './codecs/TransformCodec';
 
 import {isThenable} from './reflect';
-import type {Constructor, Middleware, Permissions, PropsOf, Schema} from './types';
+import type {AbstractConstructor, Middleware, Permissions, PropsOf, Schema} from './types';
 
 type Hook = 'before:encode' | 'before:decode' | 'after:encode' | 'after:decode';
 type AnyMiddleware = (value: any, original: any, providers: any) => any;
 
 /**
  * Maps a class to json (`encode`) and back (`decode`).
- * `T` is the class instance, `TOutput` the json, `H` the providers given to transforms and middlewares.
+ * `T` is the class instance, `TOutput` the json (`any` unless given), `H` the providers given to transforms and middlewares.
  */
-export class Mapper<T, TOutput = Record<string, any>, H = any> {
+export class Mapper<T, TOutput = any, H = any> {
     hooks: Partial<Record<Hook, AnyMiddleware[]>>;
     helpers: any;
     transformCodec: TransformCodec;
 
-    constructor(Clazz: Constructor<T>) {
+    constructor(Clazz: AbstractConstructor<T>) {
         this.hooks = {};
         this.helpers = {};
 

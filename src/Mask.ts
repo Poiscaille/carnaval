@@ -1,9 +1,9 @@
 import {Masker} from './Masker';
-import type {Constructor} from './types';
+import type {AbstractConstructor} from './types';
 
-export class Mask {
-    /** A mask to settle an instance of `Clazz` from another one, in update scenarios. */
-    static cover<T>(Clazz: Constructor<T>): Masker<T> {
-        return new Masker<T>(Clazz);
+/** A mask settles an instance from another one, in update scenarios: `Mask.cover(Friend).with({age: true})`. */
+export class Mask<T = any> extends Masker<T> {
+    static cover<T>(Clazz: AbstractConstructor<T>): Mask<T> {
+        return new Mask<T>(Clazz);
     }
 }

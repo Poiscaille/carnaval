@@ -1,10 +1,10 @@
-import type {Constructor, MaskSchema, PropsOf, TouchedOf} from './types';
+import type {AbstractConstructor, MaskSchema, PropsOf, TouchedOf} from './types';
 
 export class Masker<T> {
     Clazz: any;
     schema: any;
 
-    constructor(Clazz: Constructor<T>) {
+    constructor(Clazz: AbstractConstructor<T>) {
         this.Clazz = Clazz;
     }
     /** Props set to `true` take the source value; the others are compared, and reported as touched when they differ. */

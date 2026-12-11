@@ -1,5 +1,5 @@
 import {propsOf, isPrimitive, isClass, isNil, identity} from './reflect';
-import type {Constructor, Fields, Input, Props, PropsOf} from './types';
+import type {AbstractConstructor, Fields, Input, Props, PropsOf} from './types';
 
 type Assign = (value: any) => any;
 type Field = {prop: string; Type: any; assign: Assign};
@@ -30,7 +30,7 @@ export class Domain {
     }
 
     /** The prop types of the class; a subclass declares its own with `get props()`. */
-    get props(): object {
+    get props(): {} {
         return EMPTY;
     }
 
@@ -194,7 +194,7 @@ export class Domain {
      * With `Base`, the class extends it and adds these props to its own.
      * The props are frozen: a subclass extends them with `{...super.props, more: String}`.
      */
-    static of<const P extends Props, B extends Constructor<Domain> = typeof Domain>(props: P, Base?: B): DomainClass<PropsOf<InstanceType<B>> & P, InstanceType<B>> {
+    static of<const P extends Props, B extends AbstractConstructor<Domain> = typeof Domain>(props: P, Base?: B): DomainClass<PropsOf<InstanceType<B>> & P, InstanceType<B>> {
         const Parent: any = Base || Domain;
         const merged = freeze(Parent === Domain ? props : Object.assign({}, propsOf(Parent), props));
         const Defined = class extends Parent {};
