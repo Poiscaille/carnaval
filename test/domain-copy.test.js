@@ -86,6 +86,13 @@ describe('domain copy', () => {
         expect(built).to.deep.equal({Root: 1, Trunk: 1, Branch: 1, Leaf: 4});
     });
 
+    it('builds each nested instance once on decode', () => {
+        return Mapping.map(Root).decode(tree()).then(root => {
+            expect(root.trunk.branch.meta.leaf).to.be.instanceOf(Leaf);
+            expect(built).to.deep.equal({Root: 1, Trunk: 1, Branch: 1, Leaf: 4});
+        });
+    });
+
     it('copies deeply on new', () => {
         const root = new Root(tree());
         const copy = new Root({...root});
