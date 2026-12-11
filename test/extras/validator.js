@@ -1,4 +1,4 @@
-const Domain = require('../../lib/Domain');
+const {Domain} = require('../../');
 
 class Validator {
     static validate(object) {

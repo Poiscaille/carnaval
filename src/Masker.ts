@@ -1,22 +1,31 @@
-class Masker {
-    constructor(Clazz) {
+import type {Constructor, MaskSchema, PropsOf, TouchedOf} from './types';
+
+export class Masker<T> {
+    Clazz: any;
+    schema: any;
+
+    constructor(Clazz: Constructor<T>) {
         this.Clazz = Clazz;
     }
-    with(schema) {
+    /** Props set to `true` take the source value; the others are compared, and reported as touched when they differ. */
+    with(schema: MaskSchema<PropsOf<T>>): this {
         this.schema = schema;
         return this;
     }
-    except(schema) {
+    /** Every prop takes the source value, except those set to `false`. */
+    except(schema?: MaskSchema<PropsOf<T>>): this {
         this.schema = this._toAntiSchema(schema);
         return this;
     }
-    settle(destination, source) {
+    /** Settles `destination` from `source` and returns what differs among the props kept from `destination`. */
+    settle(destination: T, source: T): TouchedOf<PropsOf<T>> {
         const props = this._props(this.Clazz);
         const untouched = this._settleObject(destination, source, props, this.schema);
         return untouched === undefined ? {} : untouched;
     }
-    _settleObject(destination, source, props, layer) {
-        const touched = {};
+    /** @internal */
+    _settleObject(destination: any, source: any, props: any, layer: any): any {
+        const touched: any = {};
         let untouched = true;
 
         if (this._isNil(destination) && !this._isNil(source)) {
@@ -36,7 +45,8 @@ class Masker {
 
         return untouched ? undefined : touched;
     }
-    _settleValue(destination, source, prop, Type, layer) {
+    /** @internal */
+    _settleValue(destination: any, source: any, prop: any, Type: any, layer: any): any {
         destination = destination || {};
         source = source || {};
         layer = layer || {};
@@ -45,7 +55,7 @@ class Masker {
             return this._settleArrayValue(destination, source, prop, Type, layer);
         }
 
-        const settled = {};
+        const settled: any = {};
         if (this._isNil(destination[prop]) && this._isNil(source[prop])) {
             return settled;
         }
@@ -117,7 +127,8 @@ class Masker {
         }
         return settled;
     }
-    _settleArrayValue(destination, source, prop, Type, layer) {
+    /** @internal */
+    _settleArrayValue(destination: any, source: any, prop: any, Type: any, layer: any): any {
         destination[prop] = destination[prop] || [];
         const destinationItems = destination[prop];
         const sourceItems = source[prop] || [];
@@ -125,7 +136,7 @@ class Masker {
         const isLayered = this._isLayered(layer, prop);
         const length = isLayered ? sourceItems.length : destinationItems.length;
 
-        const settled = {touched: []};
+        const settled: any = {touched: []};
         let untouched = true;
 
         if (length === 0) {
@@ -161,47 +172,55 @@ class Masker {
 
         return settled;
     }
-    _isLayered(layer, prop) {
+    /** @internal */
+    _isLayered(layer: any, prop: any): any {
         return layer === true || layer[prop];
     }
-    _isClass(object) {
+    /** @internal */
+    _isClass(object: any): any {
         return ![Object, Boolean, String, Number, Date].includes(object) && !!object.prototype && !!object.prototype.constructor.name;
     }
-    _props(Type) {
+    /** @internal */
+    _props(Type: any): any {
         return Type.prototype.props || {};
     }
-    _isNotLiteral(object) {
+    /** @internal */
+    _isNotLiteral(object: any): any {
         return object !== Object;
     }
-    _isNil(value) {
+    /** @internal */
+    _isNil(value: any): any {
         return value === undefined || value === null;
     }
-    _literalProps(Type, destination, source, prop) {
+    /** @internal */
+    _literalProps(Type: any, destination: any, source: any, prop: any): any {
         if (Type !== Object) {
             return Type;
         }
         
-        const props = new Set();
+        const props = new Set<string>();
         if (destination && destination[prop]) {
             Object.keys(destination[prop]).forEach(prop => props.add(prop));
         }
         if (source && source[prop]) {
             Object.keys(source[prop]).forEach(prop => props.add(prop));
         }
-        return Array.from(props.keys()).reduce((memo, key) => {
+        return Array.from(props.keys()).reduce((memo: any, key) => {
             memo[key] = String; // String has no particular meaning, key will be handled as primitive (deep types not supported)
             return memo;
         }, {});
     }
-    _toAntiSchema(schema) {
+    /** @internal */
+    _toAntiSchema(schema: any): any {
         const props = this.Clazz.prototype.props;
         const cover = this._toAntiObjectSchema(schema, props);
         return cover === undefined ? {} : cover;
     }
-    _toAntiObjectSchema(schema, props) {
+    /** @internal */
+    _toAntiObjectSchema(schema: any, props: any): any {
         schema = schema || {};
 
-        const cover = {};
+        const cover: any = {};
         let untouched = true;
         Object.keys(props).forEach(prop => {
             let Type = props[prop];
@@ -235,4 +254,3 @@ class Masker {
     }
 }
 
-module.exports = Masker;

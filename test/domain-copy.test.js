@@ -1,7 +1,6 @@
 const {expect} = require('chai');
 
-const Domain = require('../lib/Domain');
-const Mapping = require('../lib/Mapping');
+const {Domain, Mapping} = require('../');
 
 const built = {};
 const count = name => {

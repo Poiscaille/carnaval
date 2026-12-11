@@ -1,15 +1,27 @@
-const Codec = require('./Codec');
-const Domain = require('../Domain');
-const {propsOf, isDate, isClass, isNil, isThenable} = require('../types');
+import {Codec} from './Codec';
+import {Domain} from '../Domain';
+import {propsOf, isDate, isClass, isNil, isThenable} from '../reflect';
 
-const NONE = Object.freeze({});
+type Context = {original: any};
+type Run = (value: any, context: Context) => any;
+type Decoder = {run: Run; fresh: boolean};
+type ObjectDecoder = {run: Run; fresh: Set<string>; allFresh: boolean};
+type Plan = {run: Run; fresh: Set<string> | null};
+type Plans = WeakMap<object, WeakMap<object, Plan>>;
+
+const NONE: Record<string, any> = Object.freeze({});
 // Parts of a schema without any transform depend only on (Type, permissions, normalize): every mapper shares them.
-const sharedPlans = new Map();
+const sharedPlans = new Map<string, Plans>();
 
 // The schema is compiled once into one function per prop, chosen up front (identity, cast, class, array, set / get):
 // decoding and encoding then run synchronously, without a Promise per prop.
-class TransformCodec extends Codec {
-    encode(object, original) {
+export class TransformCodec extends Codec {
+    declare private _decoder: ObjectDecoder | null;
+    declare private _encoder: Run | null;
+    declare private _decodePlans: Plans;
+    declare private _encodePlans: Plans;
+
+    encode(object: any, original?: any): any {
         original = original || object;
 
         if (Array.isArray(object)) {
@@ -21,8 +33,8 @@ class TransformCodec extends Codec {
         }
         return this._encoder(object, {original});
     }
-    encodeObject(props, transform, path) {
-        const fields = [];
+    private encodeObject(props: Record<string, any>, transform: Record<string, any>, path: string): Run {
+        const fields: {prop: string; alias: string; run: Run}[] = [];
         Object.keys(props).forEach(prop => {
             if (!this._shouldEncode(transform[prop])) {
                 return;
@@ -32,7 +44,7 @@ class TransformCodec extends Codec {
             fields.push({prop, alias, run: this.encodeValue(props[prop], transform[prop], `${path}.${prop}`)});
         });
         return (object, context) => {
-            const result = {};
+            const result: Record<string, any> = {};
             for (let i = 0; i < fields.length; i++) {
                 const field = fields[i];
                 result[field.alias] = field.run(object && object[field.prop], context);
@@ -40,7 +52,7 @@ class TransformCodec extends Codec {
             return result;
         };
     }
-    encodeValue(Type, transform, path) {
+    private encodeValue(Type: any, transform: any, path: string): Run {
         transform = transform || NONE;
         if (transform.get && !Array.isArray(transform)) {
             return this._custom(transform.get, 'get', path);
@@ -76,12 +88,12 @@ class TransformCodec extends Codec {
                 return nilOr(this.encodeObject(Type, transform, path));
         }
     }
-    encodeArrayValue(Type, transform, path) {
+    private encodeArrayValue(Type: any[], transform: any, path: string): Run {
         const should = this._shouldEncode(transform);
         const encode = this.encodeValue(Type[0], transform[0], `${path}[]`);
         return (value, context) => mapArray(value, should, encode, context);
     }
-    decode(json, original) {
+    decode(json: any, original?: any): any {
         original = original || json;
 
         if (Array.isArray(json)) {
@@ -93,10 +105,10 @@ class TransformCodec extends Codec {
         }
         return Domain._construct(this.Clazz, this._decoder.run(json, {original}), this._decoder.fresh);
     }
-    decodeObject(props, transform, path) {
-        const fields = [];
+    private decodeObject(props: Record<string, any>, transform: Record<string, any>, path: string): ObjectDecoder {
+        const fields: {prop: string; alias: string; run: Run}[] = [];
         // props whose decoded value is new and referenced nowhere else: the constructor's Domain.assign keeps it as is
-        const fresh = new Set();
+        const fresh = new Set<string>();
         Object.keys(props).forEach(prop => {
             if (!this._shouldDecode(transform[prop])) {
                 return;
@@ -110,8 +122,8 @@ class TransformCodec extends Codec {
                 fresh.add(prop);
             }
         });
-        const run = (json, context) => {
-            const result = {};
+        const run: Run = (json, context) => {
+            const result: Record<string, any> = {};
             for (let i = 0; i < fields.length; i++) {
                 const field = fields[i];
                 result[field.prop] = field.run(json && json[field.alias], context);
@@ -120,7 +132,7 @@ class TransformCodec extends Codec {
         };
         return {run, fresh, allFresh: fresh.size === fields.length};
     }
-    decodeValue(Type, transform, path) {
+    private decodeValue(Type: any, transform: any, path: string): Decoder {
         transform = transform || NONE;
         if (transform.set && !Array.isArray(transform)) {
             return {run: this._custom(transform.set, 'set', path), fresh: false};
@@ -161,19 +173,19 @@ class TransformCodec extends Codec {
                 return {run: nilOr(object.run), fresh: object.allFresh};
         }
     }
-    decodeArrayValue(Type, transform, path) {
+    private decodeArrayValue(Type: any[], transform: any, path: string): Decoder {
         const should = this._shouldDecode(transform);
         const decoder = this.decodeValue(Type[0], transform[0], `${path}[]`);
         return {run: (value, context) => mapArray(value, should, decoder.run, context), fresh: decoder.fresh};
     }
     // what is compiled from the schema, the permissions and normalize
-    _reset() {
+    protected _reset(): void {
         this._decoder = null;
         this._encoder = null;
         this._decodePlans = new WeakMap();
         this._encodePlans = new WeakMap();
     }
-    _classPlan(Type, transform, path) {
+    private _classPlan(Type: any, transform: any, path: string): Plan {
         const plans = transform === NONE ? sharedPlansFor(`decode:${this.permissions}:${this.normalize}`) : this._decodePlans;
         return memo(plans, Type, transform, plan => {
             const compiled = this.decodeObject(propsOf(Type), transform, path);
@@ -181,7 +193,7 @@ class TransformCodec extends Codec {
             plan.fresh = compiled.fresh;
         });
     }
-    _custom(fn, kind, path) {
+    private _custom(fn: (value: any, original: any, helpers: any) => any, kind: 'set' | 'get', path: string): Run {
         return (value, context) => {
             const result = fn(value, context.original, this.helpers);
             if (isThenable(result)) {
@@ -194,7 +206,7 @@ class TransformCodec extends Codec {
     }
 }
 
-function sharedPlansFor(key) {
+function sharedPlansFor(key: string): Plans {
     let plans = sharedPlans.get(key);
     if (!plans) {
         plans = new WeakMap();
@@ -204,7 +216,7 @@ function sharedPlansFor(key) {
 }
 
 // compiled once per (Type, transform); the placeholder is stored first so that recursive types compile once
-function memo(plans, Type, transform, compile) {
+function memo(plans: Plans, Type: object, transform: object, compile: (plan: Plan) => void): Plan {
     let byTransform = plans.get(Type);
     if (!byTransform) {
         byTransform = new WeakMap();
@@ -212,7 +224,7 @@ function memo(plans, Type, transform, compile) {
     }
     let plan = byTransform.get(transform);
     if (!plan) {
-        plan = {run: null, fresh: null};
+        plan = {run: null as any, fresh: null};
         byTransform.set(transform, plan);
         compile(plan);
     }
@@ -220,7 +232,7 @@ function memo(plans, Type, transform, compile) {
 }
 
 // as `(value || []).map(...)` did, without a function per call: a value without map throws
-function mapArray(value, should, item, context) {
+function mapArray(value: any, should: boolean, item: Run, context: Context): any[] {
     if (!Array.isArray(value)) {
         if (value) {
             return value.map(() => undefined);
@@ -234,12 +246,10 @@ function mapArray(value, should, item, context) {
     return result;
 }
 
-function identity(value) {
+function identity<V>(value: V): V {
     return value;
 }
 
-function nilOr(run) {
+function nilOr(run: Run): Run {
     return (value, context) => isNil(value) ? value : run(value, context);
 }
-
-module.exports = TransformCodec;
