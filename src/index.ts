@@ -5,6 +5,6 @@ export {Masker} from './Masker';
 export {Domain} from './Domain';
 export type {DomainClass} from './Domain';
 export type {
-    Clazz, Constructor, Fields, Infer, Input, MaskSchema, Middleware, Permissions, PropType, Props, PropsOf,
+    AbstractConstructor, Clazz, Constructor, Fields, Infer, Input, MaskSchema, Middleware, Permissions, PropType, Props, PropsOf,
     RequiredProps, RequiredRule, Schema, Touched, TouchedOf, Transform
 } from './types';

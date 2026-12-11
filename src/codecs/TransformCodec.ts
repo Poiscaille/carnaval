@@ -54,7 +54,7 @@ export class TransformCodec extends Codec {
     }
     private encodeValue(Type: any, transform: any, path: string): Run {
         transform = transform || NONE;
-        if (transform.get && !Array.isArray(transform)) {
+        if (typeof transform.get === 'function' && !Array.isArray(transform)) {
             return this._custom(transform.get, 'get', path);
         }
 
@@ -64,7 +64,7 @@ export class TransformCodec extends Codec {
 
         if (transform instanceof this.MapperClazz) {
             return value => transform._encodeNested(value);
-        } else if (transform.get) {
+        } else if (typeof transform.get === 'function') {
             return this._custom(transform.get, 'get', path);
         }
 
@@ -134,7 +134,7 @@ export class TransformCodec extends Codec {
     }
     private decodeValue(Type: any, transform: any, path: string): Decoder {
         transform = transform || NONE;
-        if (transform.set && !Array.isArray(transform)) {
+        if (typeof transform.set === 'function' && !Array.isArray(transform)) {
             return {run: this._custom(transform.set, 'set', path), fresh: false};
         }
 
@@ -144,7 +144,7 @@ export class TransformCodec extends Codec {
 
         if (transform instanceof this.MapperClazz) {
             return {run: value => transform._decodeNested(value), fresh: false};
-        } else if (transform.set) {
+        } else if (typeof transform.set === 'function') {
             return {run: this._custom(transform.set, 'set', path), fresh: false};
         }
 
