@@ -398,16 +398,19 @@ The json is `any` unless its type is given: `Mapping.map<Friend, FriendJson>(Fri
 
 `Schema`, `Transform`, `Infer`, `Fields`, `Input`, `PropsOf`, `Clazz` and the other types are exported.
 
-## Upgrading from 0.2.21
+## Upgrading to 0.4.0
+
+* The package is built to `dist/`: a `require('carnaval/lib/...')` no longer works.
+* A project that declares its own `declare module "carnaval"` keeps using it, before the included types: remove it to use them.
+* `set: true` and `get: true` keep a prop visible, as `{}` does (they threw before).
+
+## Upgrading to 0.3.0
 
 * `set` and `get` must be synchronous. Move asynchronous work to a middleware.
 * Middlewares of a mapping nested in a schema must be synchronous.
 * Encoded keys follow the order of `props`.
-* `set: true` and `get: true` keep a prop visible, as `{}` does (they threw before).
 * An error thrown by a middleware rejects the `Promise` returned by `decode` / `encode`, instead of being thrown.
 * `decode` / `encode` run synchronously until a middleware returns a `Promise`: changing the json / object after the call no longer changes the result.
 * `props` is read once per class: a `props` getter must not depend on the instance.
 * The constructor of a nested instance receives the values the instance keeps, no longer a copy of them: after `super(data)`, `data.items` is `this.items`.
 * A prop typed with a subclass of `Date` is handled as a `Date`.
-* The package is built to `dist/`: a `require('carnaval/lib/...')` no longer works.
-* A project that declares its own `declare module "carnaval"` keeps using it, before the included types: remove it to use them.
