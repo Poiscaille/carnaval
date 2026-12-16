@@ -77,6 +77,18 @@ describe('domain', () => {
         expect(thing.name).to.equal(name);
     });
 
+    it('domain assign (props from the prototype of the target)', () => {
+        const thing = Object.create({
+            get props() {
+                return {name: String};
+            }
+        });
+
+        Domain.assign(thing, {name: 'Shirt'});
+
+        expect(thing.name).to.equal('Shirt');
+    });
+
     class Bookcase extends Domain {
         size;
         things;
