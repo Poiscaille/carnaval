@@ -1,6 +1,6 @@
 const {expect} = require('chai');
 
-const Domain = require('../lib/Domain');
+const {Domain} = require('../');
 
 class Thing extends Domain {
     name;

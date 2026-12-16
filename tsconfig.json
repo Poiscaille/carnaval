@@ -1,0 +1,17 @@
+{
+    "compilerOptions": {
+        "target": "ES2015",
+        "lib": ["ES2017"],
+        "module": "commonjs",
+        "rootDir": "src",
+        "outDir": "dist",
+        "declaration": true,
+        "stripInternal": true,
+        "strict": true,
+        "noUnusedLocals": true,
+        "noImplicitOverride": false,
+        "useDefineForClassFields": false,
+        "types": []
+    },
+    "include": ["src"]
+}

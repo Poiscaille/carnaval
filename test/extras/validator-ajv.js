@@ -1,6 +1,6 @@
 const Ajv = require('ajv').default;
 
-const Domain = require('../../lib/Domain');
+const {Domain} = require('../../');
 
 const omit = (object, ...keys) => {
     keys = keys || [];

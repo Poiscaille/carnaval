@@ -1,5 +1,14 @@
-class Codec {
-    constructor(Clazz, MapperClazz) {
+import type {Permissions} from '../types';
+
+export class Codec {
+    Clazz: any;
+    MapperClazz: any;
+    permissions: Permissions;
+    normalize: boolean;
+    schema: any;
+    helpers: any;
+
+    constructor(Clazz: any, MapperClazz: any) {
         this.Clazz = Clazz;
         this.MapperClazz = MapperClazz;
         this.permissions = 'rw';
@@ -7,24 +16,24 @@ class Codec {
         this.schema = {};
         this._reset();
     }
-    encode(object) {
+    encode(object: any): any {
         return object;
     }
-    decode(json) {
+    decode(json: any): any {
         return json;
     }
-    setSchema(schema) {
+    setSchema(schema: any): void {
         this.schema = schema;
         this._reset();
     }
-    setNormalize(normalize) {
+    setNormalize(normalize: boolean): void {
         this.normalize = normalize;
         this._reset();
     }
-    setHelpers(helpers) {
+    setHelpers(helpers: any): void {
         this.helpers = helpers;
     }
-    setPermissions(permissions) {
+    setPermissions(permissions: Permissions): void {
         if (!['rw', 'r-', '-w', '--'].includes(permissions)) {
             return;
         }
@@ -32,17 +41,15 @@ class Codec {
         this._reset();
     }
     // what is compiled from the schema, the permissions and normalize must be dropped when they change
-    _reset() {
+    protected _reset(): void {
     }
-    _shouldEncode(transform) {
+    protected _shouldEncode(transform: any): boolean {
         return (this.permissions.includes('r') && !transform) || (transform && transform.get !== false);
     }
-    _shouldDecode(transform) {
+    protected _shouldDecode(transform: any): boolean {
         return (this.permissions.includes('w') && !transform) || (transform && transform.set !== false);
     }
-    _alias(transform, defaultValue) {
+    protected _alias(transform: any, defaultValue: string): string {
         return (transform && transform.alias) || defaultValue;
     }
 }
-
-module.exports = Codec;

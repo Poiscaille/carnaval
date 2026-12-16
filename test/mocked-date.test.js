@@ -1,7 +1,6 @@
 const {expect} = require('chai');
 
-const Domain = require('../lib/Domain');
-const Mapping = require('../lib/Mapping');
+const {Domain, Mapping} = require('../');
 
 const RealDate = Date;
 
@@ -80,14 +79,14 @@ Object.keys(MOCKS).forEach(name => {
 
 describe('Date replaced by a subclass while carnaval is loaded', () => {
     it('still recognizes the real Date once restored', () => {
-        const modules = Object.keys(require.cache).filter(key => key.includes(`${require('path').sep}lib${require('path').sep}`));
+        const modules = Object.keys(require.cache).filter(key => key.includes(`${require('path').sep}dist${require('path').sep}`));
         const cached = modules.map(key => [key, require.cache[key]]);
         modules.forEach(key => delete require.cache[key]);
 
         global.Date = class FakeDate extends RealDate {};
         let Fresh;
         try {
-            Fresh = require('../lib/Domain');
+            Fresh = require('../').Domain;
         } finally {
             global.Date = RealDate;
             cached.forEach(([key, module]) => {
