@@ -179,6 +179,81 @@ describe('domain copy', () => {
         expect(new Box({wrapper: {owner: {name: 'a'}}}).wrapper.inner.owner).to.be.instanceOf(Person);
     });
 
+    describe('a constructor that builds its parent class from the data first', () => {
+        class Item extends Domain {
+            get props() {
+                return {leaf: Leaf, quantity: Number};
+            }
+        }
+        class PickedItem extends Item {
+            constructor(data) {
+                const item = new Item(data);
+                super({leaf: item.leaf, quantity: item.quantity * 1000});
+            }
+            get props() {
+                return {...super.props, multiplier: Number};
+            }
+        }
+        class Pick extends Domain {
+            get props() {
+                return {items: [PickedItem]};
+            }
+        }
+        const pick = () => ({items: [{leaf: {value: 1, tags: ['a']}, quantity: 1}]});
+
+        // the parent class adopts the values copied for PickedItem, then super copies them once: not twice
+        it('lets the parent class adopt the props it declares with the same type, on new', () => {
+            const picked = new Pick(pick()).items[0];
+
+            expect(picked.leaf).to.be.instanceOf(Leaf);
+            expect(picked.quantity).to.equal(1000);
+            expect(built).to.deep.equal({Leaf: 2});
+        });
+
+        it('lets the parent class adopt the props it declares with the same type, on decode', () => {
+            return Mapping.map(Pick).decode(pick()).then(decoded => {
+                expect(decoded.items[0].leaf.tags).to.deep.equal(['a']);
+                expect(built).to.deep.equal({Leaf: 2});
+            });
+        });
+
+        it('copies into the parent class the props the subclass declares with another type', () => {
+            class Person extends Domain {
+                get props() {
+                    return {name: String};
+                }
+            }
+            class Card extends Domain {
+                get props() {
+                    return {owner: Person, tags: [String]};
+                }
+            }
+            class RawCard extends Card {
+                constructor(data) {
+                    const card = new Card(data);
+                    super(data);
+                    this.card = card;
+                }
+                get props() {
+                    return {owner: Object, tags: [String]};
+                }
+            }
+            class Wallet extends Domain {
+                get props() {
+                    return {card: RawCard};
+                }
+            }
+
+            const card = new Wallet({card: {owner: {name: 'a'}, tags: ['t']}}).card;
+
+            expect(card.card.owner).to.be.instanceOf(Person);
+            expect(card.owner).to.not.be.instanceOf(Person);
+            // the parent class adopted tags: the instance built next copies it
+            expect(card.tags).to.deep.equal(['t']);
+            expect(card.tags).to.not.equal(card.card.tags);
+        });
+    });
+
     it('lets a subclass change what super.props returns', () => {
         class Base extends Domain {
             get props() {

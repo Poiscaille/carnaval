@@ -294,7 +294,7 @@ class Friend extends Domain {
 }
 ```
 
-The copy is deep: nested instances, literals and arrays are rebuilt, so `new Friend({...friend})` shares nothing with `friend`, except `Date` and `Object` values, kept as they are. Each nested instance is built once, and its constructor receives a literal of its `props`, holding the very values the instance keeps (_after `super(data)`, `data.items` is `this.items`_).
+The copy is deep: nested instances, literals and arrays are rebuilt, so `new Friend({...friend})` shares nothing with `friend`, except `Date` and `Object` values, kept as they are. Each nested instance is built once, and its constructor receives a literal of its `props`, holding the very values the instance keeps (_after `super(data)`, `data.items` is `this.items`; a constructor that first builds another instance from `data`, as `new Parent(data)`, gives that one the values of the props it declares with the same type, and the instance gets copies_).
 
 Note that if you declare class properties, you need to override default constructor:
 ```javascript
